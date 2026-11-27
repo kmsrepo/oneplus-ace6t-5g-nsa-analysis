@@ -123,7 +123,7 @@ def detect_signer(path: str) -> str:
     return "unsigned/unknown"
 
 
-def analyze_mbn(path: str, show_wiring: bool = False) -> None:
+def analyze_mbn(path: str, show_wiring: bool = False, show_bands: bool = False) -> None:
     bn = os.path.basename(path)
     files = extract_mcfg_files(path)
     cmn_key = next((k for k in files if k.endswith("_cmn.dat")), None)
@@ -136,7 +136,6 @@ def analyze_mbn(path: str, show_wiring: bool = False) -> None:
     res = files[res_key]
     cmn_top = pb_summary(cmn)
     f1 = pb_summary(cmn_top[(1, 2)][0])
-    f2 = pb_summary(cmn_top[(2, 2)][0]) if (2, 2) in cmn_top else {}
 
     phy_raw = f1[(1, 2)][0]
     log_raw = f1[(2, 2)][0]
@@ -154,14 +153,28 @@ def analyze_mbn(path: str, show_wiring: bool = False) -> None:
     endc_f7_9 = f7.get((9, 0), [0])[0]
     has_f5_100 = (100, 2) in f5
     has_f5_102 = (102, 2) in f5
-    has_cmn_f2_56 = (5, 2) in f2 and (6, 2) in f2
     signer = detect_signer(path)
 
     print(
         f"{bn:26s} | PAPM_HUB={len(papm_hubs)} PAPM={len(papms)} PA={len(pas)} "
         f"| EN-DC f7.9={endc_f7_9:4d} f5.100={str(has_f5_100):5s} f5.102={str(has_f5_102):5s} "
-        f"cmn.f2.5/6={str(has_cmn_f2_56):5s} | signer={signer}"
+        f"| signer={signer}"
     )
+
+    if show_bands:
+        f7_1 = f7[(1, 2)][0]
+        nr_bands = sorted({(struct.unpack_from("<H", f7_1, i * 12)[0] >> 2) & 0x1FF for i in range(len(f7_1) // 12)})
+        f7_3 = f7[(3, 2)][0]
+        lte_bands = sorted(
+            {
+                struct.unpack_from("<H", f7_3, i * 50 + 2 + k * 8)[0]
+                for i in range(len(f7_3) // 50)
+                for k in range(6)
+                if struct.unpack_from("<H", f7_3, i * 50 + 2 + k * 8)[0]
+            }
+        )
+        print(f"  LTE ({len(lte_bands)}): {lte_bands}")
+        print(f"  NR  ({len(nr_bands)}): {nr_bands}")
 
     if not show_wiring:
         return
@@ -207,13 +220,14 @@ def analyze_mbn(path: str, show_wiring: bool = False) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Analyze SM8845 rf_config_*.mbn PAPM/PA wiring and EN-DC tables.")
+    parser = argparse.ArgumentParser(description="Analyze SM8845/SM8850 rf_config_*.mbn PAPM/PA wiring and EN-DC tables.")
     parser.add_argument("--wiring", action="store_true", help="Print detailed PA/PAPM physical devices and TX wiring")
+    parser.add_argument("--bands", action="store_true", help="Print supported LTE and NR band lists decoded from res.dat")
     parser.add_argument("mbns", nargs="+", help="Path(s) to rf_config_*_0_0.mbn")
     args = parser.parse_args()
 
     for p in args.mbns:
-        analyze_mbn(p, show_wiring=args.wiring)
+        analyze_mbn(p, show_wiring=args.wiring, show_bands=args.bands)
     return 0
 
 

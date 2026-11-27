@@ -1,18 +1,18 @@
-# Why 5G NSA (EN-DC) Does Not Work on the Chinese OnePlus Ace 6T (`PLR110`)
+# Why 5G NSA (EN-DC) Does Not Work on the Chinese OnePlus Ace 6T (`PLR110`) & OnePlus 15T (`PLZ110`)
 
-A low-level modem, QMI, DIAG, Hexagon disassembly, and RF Card Configuration (`rf_config_*.mbn`) root-cause analysis of why the Chinese **OnePlus Ace 6T (`PLR110`, `HWID 355`)** — even when cross-flashed to global **OnePlus 15R OxygenOS (`CPH2767`)** — cannot connect to **5G NSA (EN-DC)** networks such as **LG U+ Korea (`450-06`)**, while another Chinese **Snapdragon 8 Gen 5 (`SM8845`)** phone cross-flashed to Global ROM (**Motorola Edge 70 Max PRC, `XT2611-1`, `HWID 713`**) works on LG U+ 5G NSA out of the box.
+A low-level modem, QMI, DIAG, Hexagon disassembly, and RF Card Configuration (`rf_config_*.mbn`) root-cause analysis of why the Chinese **OnePlus Ace 6T (`PLR110`, `SM8845`, `HWID 0355`)** — even when cross-flashed to global **OnePlus 15R OxygenOS (`CPH2767`)** — and the Chinese **OnePlus 15T (`PLZ110`, `SM8850`, `HWID 0320/0321`)** cannot connect to **5G NSA (EN-DC)** networks such as **LG U+ Korea (`450-06`)**, while another Chinese **Snapdragon 8 Gen 5 (`SM8845`)** phone cross-flashed to Global ROM (**Motorola Edge 70 Max PRC, `XT2611-1`, `HWID 713`**) works on LG U+ 5G NSA out of the box.
 
 ## Executive Summary
 
 The block is **not** in Android, carrier MBNs (`mcfg_sw`), `qcrilNr.db`, `policyman` XMLs, `mcc2bands.mdb`, or NAS preferences. Every higher-layer modem setting already allows 5G NSA.
 
-Instead, the root cause is the **Chinese Ace 6T RF hardware & signed RF Card Configuration (`rf_config_0355_0_0.mbn`, `HWID 355`)**:
+Instead, the root cause is OnePlus's **single-PAPM RF hardware cost-cut & signed RF Card Configuration (`rf_config_*_0_0.mbn`)** on these Chinese domestic models:
 
-1. **Zero EN-DC definitions in `rf_config_0355_0_0.mbn`:** Its embedded `0355_0_res.dat` completely omits the EN-DC combo tables (`res.f7.5`, `f7.9`, `f7.14`, `f7.16`) and EN-DC radio resource LUTs (`res.f5.100`, `f5.102`), and `0355_0_cmn.dat` omits `cmn.f2.5`/`f2.6`.
-2. **Hardware RF front-end cost-cut (1 PAPM vs. 2 PAPMs):** Unlike the global **OnePlus 15R (`HWID 0351/0352/0353`)** and **Motorola Edge 70 Max PRC (`HWID 0713`)** — both of which have **two** `QFE1035`+`QFE1036` PAPM (Power Amplifier Power Management) chains splitting LTE LB/MB and NR `n77`/`n78` onto independent TX power rails — the Chinese **OnePlus Ace 6T (`HWID 0350/0355`)** has **only ONE PAPM (`SDR0_BUS1`)** shared across all 3 PAs (LTE LB/MB, HB, and NR `n77`/`n78`), matching Qualcomm's 1-PAPM SA-only reference card (`HWID 0700`).
-3. **Cryptographically signed RFC MBN:** `rf_config_0355_0_0.mbn` is ELF/MBN v7 signed (`OPLUS SM8845 Attestation` → `OPLUS ROOT CA 1`) and validated by `RFC_API_MBN_VALIDATION`.
+1. **Zero EN-DC definitions in the signed RFC MBN:** Both **Ace 6T CN (`rf_config_0355_0_0.mbn`)** and **OnePlus 15T CN (`rf_config_0320_0_0.mbn` / `0321`)** completely omit the EN-DC combo tables (`res.f7.5`, `f7.9`, `f7.14`, `f7.16`) and EN-DC radio resource LUTs (`res.f5.100`, `f5.102`) in `res.dat`.
+2. **Hardware RF front-end cost-cut (1 PAPM vs. 2 PAPMs):** Unlike the global **OnePlus 15R (`HWID 0351/0352/0353`)**, **OnePlus 15s IN (`HWID 0325/0326`)**, and **Motorola Edge 70 Max PRC (`HWID 0713`)** — all of which have **two** `QFE1035`+`QFE1036` PAPM (Power Amplifier Power Management) chains splitting LTE LB/MB and NR `n77`/`n78` onto independent TX power rails — both **OnePlus Ace 6T CN (`0350/0355`)** and **OnePlus 15T CN (`0320/0321`)** have **only ONE PAPM (`SDR0_BUS1`)** shared across all 3 PAs (LTE LB/MB, HB, and NR `n77`/`n78`), matching Qualcomm's 1-PAPM SA-only reference card (`HWID 0700`).
+3. **Cryptographically signed RFC MBN:** Both `rf_config_0355_0_0.mbn` and `rf_config_0320_0_0.mbn` are ELF/MBN v7 signed (`OPLUS SM8845/SM8850 Attestation` → `OPLUS ROOT CA 1`) and validated by `RFC_API_MBN_VALIDATION`.
 
-Because LG U+ consumer USIMs use 5G NSA (rejecting 5G SA attach with 5GMM Cause #27 `N1 mode not allowed`), the phone stays LTE-only.
+Because LG U+ consumer USIMs use 5G NSA (rejecting 5G SA attach with 5GMM Cause #27 `N1 mode not allowed`), these phones stay LTE-only.
 
 ---
 
@@ -64,7 +64,6 @@ To test whether Chinese SM8845 hardware inherently lacks 5G NSA or whether this 
 | **NR `n77`/`n78` UHB PA → PAPM** | PA 2 → **`PAPM 0` (same rail)** | PA 2 → **`PAPM 1` (separate rail)** | PA 3 → **`PAPM 0` (separate rail)** & PA 4 → `PAPM 1` | PA 3 → **`PAPM 0` (separate rail)** |
 | **EN-DC combos (`res.f7.5`/`f7.9`)** | **0 (absent)** | **67** | **88** (2-CC EN-DC) | **1,153** |
 | **EN-DC radio LUT (`res.f5.100`/`102`)** | **Absent** | **Present** (`f5.100`/`102`) | **Present** (`f5.100`: 528 B = 88 entries) | **Present** (`f5.100`/`102`/`104`) |
-| **Dual-TX `cmn.f2.5`/`f2.6`** | **Absent** | **Present** | **Present** | **Present** |
 | **MBN Signature** | Signed (`OPLUS Attestation CA`) | Signed (`OPLUS Attestation CA`) | Signed (`Motorola Attestation 740-1-10`) | Signed (`Motorola Attestation 740-1-10`) |
 | **Live LG U+ 5G NSA** | `isEnDcAvailable = false` | N/A | **`isEnDcAvailable = true`** | N/A |
 
@@ -97,7 +96,40 @@ Every single 1-PAPM SM8845 RF card has zero EN-DC support; every single 2-PAPM S
 
 ---
 
-## Why Software Workarounds Cannot Enable 5G NSA on `PLR110`
+## OnePlus 15T CN (`PLZ110`, `SM8850`) Verification via Partial OTA Download
+
+To check whether the **OnePlus 15T CN (`PLZ110`, `SM8850` / `Kaanapali`)** suffers from the same issue, we performed an HTTP Range partial download of **`modem.img`** (`169.9 MB` compressed out of the `9.59 GB` full OTA package `PLZ110_17.0.1.200(CN01)`, `oplus_project_numbers = 25821`, modem `MPSS.DE.9.0-02004.5-KAANAPALI_GEN_PACK-1`) and inspected all **63** `rf_config_*_0_0.mbn` cards inside it.
+
+### Exact RF Card Match for OnePlus 15T CN (`PLZ110`)
+
+Out of all 63 `rf_config_*_0_0.mbn` files in `PLZ110`'s `modem.img`, **only `rf_config_0320_0_0.mbn` and `rf_config_0321_0_0.mbn`** match OnePlus 15T (`PLZ110`)'s official published band specification across all 4 cellular technologies (exact match, zero extra or missing bands):
+- **2G GSM (3):** `850, 900, 1800`
+- **3G WCDMA (5):** `B1, B2, B4, B5, B8`
+- **4G LTE (20):** `B1, B2, B3, B4, B5, B7, B8, B18, B19, B26, B28, B34, B38, B39, B40, B41, B42, B43, B48, B66`
+- **5G NR (16):** `n1, n2, n3, n5, n7, n8, n18, n26, n28, n38, n40, n41, n48, n66, n77, n78`
+
+Directly adjacent **`rf_config_0325_0_0.mbn` / `0326`** correspond to its India sibling (`prjname = 25871`, OnePlus 15s IN — identical `PA 0/1/2` silicon including `0x217:0x72e` rev `0x4b` and identical `rfnv/00029620 = c100`, omitting B2/B7/n2/n7 and adding the 2nd PAPM + 4th PA).
+
+### Side-by-Side Comparison (`OnePlus 15T CN` vs. `15s IN` vs. `Ace 6T CN`)
+
+| Property | **OnePlus 15T CN (`PLZ110`)** (`HWID 0320 / 0321`) | **OnePlus 15s IN (`25871`)** (`HWID 0325 / 0326`) | **OnePlus Ace 6T CN (`PLR110`)** (`HWID 0350 / 0355`) |
+|---|---|---|---|
+| **SoC / Modem** | `SM8850` / `MPSS.DE.9.0` | `SM8850` / `MPSS.DE.9.0` | `SM8845` / `MPSS.DE.9.0` |
+| **PAPMs (`QFE1035` + `QFE1036`)** | **1** (`BUS1` only) | **2** (`BUS1` + `BUS0`) | **1** (`BUS1` only) |
+| **Power Amplifiers (PAs)** | **3** (`0x217`: `0xd13`, `0xd14`, `0x72e` rev `0x4b`) | **4** (`0xd13`, `0xd14`, `0x72e` rev `0x4b` + `0x338:0x2e` on `BUS0`) | **3** (`0x217`: `0xd13`, `0xd14`, `0x72e` rev `0x49`) |
+| **TX PA → PAPM wiring** | **All 3 PAs (`LB/MB`, `HB`, `n77/n78`) → `PAPM 0` (`BUS1`)** | `PA 0/1` → `PAPM 0`; **`PA 2` (`n77/n78`) & `PA 3` (`B1/B3/B5/B8`, `n1/n3`) → `PAPM 1` (`BUS0`)** | **All 3 PAs → `PAPM 0` (`BUS1`)** |
+| **EN-DC combos (`res.f7.5`/`f7.9`)** | **0 (absent)** | **56** (`f7.15 = 0x2e00`) | **0 (absent)** |
+| **EN-DC radio LUT (`res.f5.100`/`102`)** | **Absent** | **Present** (`f5.100` & `f5.102`) | **Absent** |
+| **MBN Signature** | Signed (`OPLUS Attestation CA`) | Signed (`OPLUS Attestation CA`) | Signed (`OPLUS Attestation CA`) |
+
+### Pattern Across All 63 `SM8850` RF Cards in OnePlus 15T's Modem
+- **Every 1-PAPM card (8/8):** `0320`, `0321` (OnePlus 15T CN) and `0360`–`0364`, `0370` (another 1-PAPM CN board using domestic PAs `0x3f3:0x96` + `0x381:0xde` + `0x217:0x72e`) → **all have `EN-DC = 0`**.
+- **All production 2-PAPM cards:** `0302`–`0308`, `0310`–`0313`, `0325`–`0326`, `0400`–`0404`, `0420`–`0428`, `0451`–`0454`, `0461`–`0465`, `0850`–`0865` → **all have EN-DC enabled (`9`–`1,350` combos)** (only 4 early bringup/prototype 2-PAPM configs `0300`, `0301`, `0450`, `0460` have `ENDC = 0`).
+- As with Ace 6T CN (`24855`), `25821`'s `mcfg_hw.mbn` sets higher-layer NV items such as `cap_simul_rx_tx_inter_endc_t_plus_t = 0x01`, confirming that the NSA block is strictly at the 1-PAPM RF card / signed RFC MBN layer.
+
+---
+
+## Why Software Workarounds Cannot Enable 5G NSA on `PLR110` / `PLZ110`
 
 | Approach | Why It Does Not Work |
 |---|---|
@@ -107,7 +139,7 @@ Every single 1-PAPM SM8845 RF card has zero EN-DC support; every single 2-PAPM S
 | **Forcing NSA via `/policyman/rf_bands_efs_debug`** | Even if `policyman` were forced to report NSA bands so `DCNR = 1` is sent in LTE `ATTACH_REQ`, `NR5GRRC` still queries `RF` for EN-DC band combinations (`supportedBandCombinationList`), which is empty for `0355`, so SCG addition still cannot succeed. |
 
 ### Practical Takeaway
-- On the Chinese **OnePlus Ace 6T (`PLR110`, `HWID 355`)**, the only usable 5G mode is **5G SA** (14 SA bands including `n78` are enabled in hardware and firmware). Using 5G on LG U+ requires a 5G SA-provisioned subscription/carrier, or hardware with a 2-PAPM EN-DC RF front-end (such as the global OnePlus 15R `CPH2767` or Motorola Edge 70 Max).
+- On both the Chinese **OnePlus Ace 6T (`PLR110`, `HWID 0355`)** and Chinese **OnePlus 15T (`PLZ110`, `HWID 0320/0321`)**, the only usable 5G mode is **5G SA** (14–16 SA bands including `n78` are enabled in hardware and firmware). Using 5G on LG U+ requires a 5G SA-provisioned subscription/carrier, or hardware with a 2-PAPM EN-DC RF front-end (such as the global OnePlus 15R `CPH2767`, OnePlus 15s IN `25871`, OnePlus 15, or Motorola Edge 70 Max).
 
 ---
 

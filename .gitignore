@@ -1,0 +1,9 @@
+*.mbn
+*.qmdl
+*.qdb
+*.dat
+*.bin
+*.img
+*.img.gz
+__pycache__/
+*.pyc
